@@ -1,0 +1,45 @@
+name: OpenCart 3.0.3.7 / PHP 7.4
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    name: OpenCart 3.0.3.7 / PHP 7.4
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout extension
+        uses: actions/checkout@v4
+      - name: Checkout OpenCart 3.0.3.7
+        uses: actions/checkout@v4
+        with:
+          repository: opencart/opencart
+          ref: 3.0.3.7
+          path: upstream
+      - name: Setup PHP 7.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '7.4'
+          extensions: dom, pdo_sqlite
+          coverage: none
+      - name: Confirm runtime
+        run: php -r 'if (PHP_MAJOR_VERSION !== 7 || PHP_MINOR_VERSION !== 4) exit(1); echo PHP_VERSION, PHP_EOL;'
+      - name: Apply OCMOD and execute PHP tests
+        run: php tests/compatibility.php upstream/upload build/patched
+      - name: Lint generated PHP files
+        run: |
+          php -l build/patched/admin/controller/catalog/product.php
+          php -l build/patched/admin/model/catalog/product.php
+      - name: Test JavaScript filter URL
+        run: node tests/filter-url.js build/patched/admin/view/template/catalog/product_list.twig
+      - name: Build installer
+        run: bash build.sh
+      - name: Upload test install package
+        uses: actions/upload-artifact@v4
+        with:
+          name: probg-stock-status-filter-ocmod
+          path: dist/*.ocmod.zip

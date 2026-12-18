@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<modification>
+    <name>ProBG Stock Status Filter</name>
+    <code>probg_stock_status_filter</code>
+    <version>1.0.0</version>
+    <author>ProBG Web Studio</author>
+    <link>https://probg.com</link>
+
+    <file path="admin/controller/catalog/product.php">
+        <operation error="abort">
+            <search><![CDATA[protected function getList() {]]></search>
+            <add position="before"><![CDATA[
+	private function probgGetStockStatusFilter() {
+		if (!isset($this->request->get['filter_stock_status_id']) || !is_scalar($this->request->get['filter_stock_status_id'])) {
+			return '';
+		}
+
+		$stock_status_id = filter_var($this->request->get['filter_stock_status_id'], FILTER_VALIDATE_INT, array('options' => array('min_range' => 1, 'max_range' => 2147483647)));
+
+		return $stock_status_id !== false ? $stock_status_id : '';
+	}
+
+]]></add>
+        </operation>
+        <operation error="abort">
+            <search><![CDATA[$url = '';]]></search>
+            <add position="after"><![CDATA[
+		$probg_stock_status_id = $this->probgGetStockStatusFilter();
+
+		if ($probg_stock_status_id !== '') {
+			$url .= '&filter_stock_status_id=' . $probg_stock_status_id;
+		}
+]]></add>
+        </operation>
+        <operation error="abort">
+            <search><![CDATA[$product_total = $this->model_catalog_product->getTotalProducts($filter_data);]]></search>
+            <add position="before"><![CDATA[
+		$filter_data['filter_stock_status_id'] = $this->probgGetStockStatusFilter();
+]]></add>
+        </operation>
+        <operation error="abort">
+            <search><![CDATA[$data['filter_status'] = $filter_status;]]></search>
+            <add position="after"><![CDATA[
+		$this->load->model('localisation/stock_status');
+		$data['probg_stock_statuses'] = $this->model_localisation_stock_status->getStockStatuses();
+		$data['filter_stock_status_id'] = $this->probgGetStockStatusFilter();
+		$data['probg_entry_stock_status'] = $this->language->get('entry_stock_status');
+]]></add>
+        </operation>
+    </file>
+
+    <file path="admin/model/catalog/product.php">
+        <operation error="abort">
+            <search><![CDATA[if (isset($data['filter_status']) && $data['filter_status'] !== '') {]]></search>
+            <add position="before"><![CDATA[
+		if (isset($data['filter_stock_status_id']) && (int)$data['filter_stock_status_id'] > 0) {
+			$sql .= " AND p.stock_status_id = '" . (int)$data['filter_stock_status_id'] . "'";
+		}
+]]></add>
+        </operation>
+    </file>
+
+    <file path="admin/view/template/catalog/product_list.twig">
+        <operation error="abort">
+            <search><![CDATA[<div class="form-group text-right">]]></search>
+            <add position="before"><![CDATA[
+            <div class="form-group">
+              <label class="control-label" for="input-probg-stock-status">{{ probg_entry_stock_status }}</label>
+              <select name="filter_stock_status_id" id="input-probg-stock-status" class="form-control">
+                <option value=""></option>
+                {% for stock_status in probg_stock_statuses %}
+                  <option value="{{ stock_status.stock_status_id|e }}"{% if filter_stock_status_id == stock_status.stock_status_id %} selected="selected"{% endif %}>{{ stock_status.name|e }}</option>
+                {% endfor %}
+              </select>
+            </div>
+]]></add>
+        </operation>
+        <operation error="abort">
+            <search><![CDATA[location = 'index.php?route=catalog/product&user_token={{ user_token }}' + url;]]></search>
+            <add position="before"><![CDATA[
+	var filter_stock_status_id = $('#input-probg-stock-status').val();
+
+	if (filter_stock_status_id) {
+		url += '&filter_stock_status_id=' + encodeURIComponent(filter_stock_status_id);
+	}
+]]></add>
+        </operation>
+    </file>
+</modification>
