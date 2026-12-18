@@ -97,7 +97,11 @@ require $target . '/admin/model/catalog/product.php';
 $controller = new ControllerCatalogProduct();
 $controller->request = (object) array('get' => array());
 $parse = new ReflectionMethod($controller, 'probgGetStockStatusFilter');
-$parse->setAccessible(true);
+// Reflection methods are invokable by default since PHP 8.1;
+// setAccessible() is deprecated in PHP 8.5.
+if (PHP_VERSION_ID < 80100) {
+    $parse->setAccessible(true);
+}
 $values = array(
     array(null, ''), array('', ''), array('0', ''), array('-1', ''),
     array('1', 1), array('7', 7), array('2147483647', 2147483647),
@@ -112,7 +116,9 @@ echo "Controller: input validation passed (" . count($values) . " cases)\n";
 
 $controllerSource = file_get_contents($target . '/admin/controller/catalog/product.php');
 check(substr_count($controllerSource, "\$url .= '&filter_stock_status_id='") === 8, 'URL propagation incomplete');
-check(strpos($controllerSource, "\$filter_data['filter_stock_status_id'] = \$this->probgGetStockStatusFilter();") < strpos($controllerSource, 'getTotalProducts($filter_data)'), 'Filter must precede both queries');
+$filterPosition = strpos($controllerSource, "\$filter_data['filter_stock_status_id'] = \$this->probgGetStockStatusFilter();");
+$totalPosition = strpos($controllerSource, 'getTotalProducts($filter_data)');
+check($filterPosition !== false && $totalPosition !== false && $filterPosition < $totalPosition, 'Filter must precede both queries');
 
 $model = new ModelCatalogProduct();
 $model->config = new TestConfig();

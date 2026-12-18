@@ -1,6 +1,8 @@
-name: OpenCart 3.0.3.7 / PHP 7.4
+name: OpenCart 3.0.3.7 / PHP compatibility
 on:
   push:
+    branches:
+      - main
   pull_request:
   workflow_dispatch:
 
@@ -9,8 +11,12 @@ permissions:
 
 jobs:
   compatibility:
-    name: OpenCart 3.0.3.7 / PHP 7.4
+    name: OpenCart 3.0.3.7 / PHP ${{ matrix.php }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5']
     steps:
       - name: Checkout extension
         uses: actions/checkout@v4
@@ -20,14 +26,16 @@ jobs:
           repository: opencart/opencart
           ref: 3.0.3.7
           path: upstream
-      - name: Setup PHP 7.4
+      - name: Setup PHP ${{ matrix.php }}
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '7.4'
+          php-version: ${{ matrix.php }}
           extensions: dom, pdo_sqlite
           coverage: none
       - name: Confirm runtime
-        run: php -r 'if (PHP_MAJOR_VERSION !== 7 || PHP_MINOR_VERSION !== 4) exit(1); echo PHP_VERSION, PHP_EOL;'
+        env:
+          EXPECTED_PHP: ${{ matrix.php }}
+        run: php -r 'if ((PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION) !== getenv("EXPECTED_PHP")) exit(1); echo PHP_VERSION, PHP_EOL;'
       - name: Apply OCMOD and execute PHP tests
         run: php tests/compatibility.php upstream/upload build/patched
       - name: Lint generated PHP files
@@ -39,6 +47,7 @@ jobs:
       - name: Build installer
         run: bash build.sh
       - name: Upload test install package
+        if: matrix.php == '7.4'
         uses: actions/upload-artifact@v4
         with:
           name: probg-stock-status-filter-ocmod
