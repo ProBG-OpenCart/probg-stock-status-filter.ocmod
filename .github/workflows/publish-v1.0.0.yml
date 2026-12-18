@@ -1,0 +1,71 @@
+name: Publish v1.0.0
+on:
+  push:
+    branches:
+      - release/v1.0.0
+    paths:
+      - .github/workflows/publish-v1.0.0.yml
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: v1.0.0
+      RELEASE_TARGET: 4a612fab6d2d7597a4cd3a5ddd6bb2921d7db3f1
+    steps:
+      - name: Checkout verified release commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TARGET }}
+      - name: Validate release version
+        run: |
+          test "$(git rev-parse HEAD)" = "$RELEASE_TARGET"
+          test "$(sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' install.xml)" = "${RELEASE_TAG#v}"
+      - name: Build and verify OCMOD installer
+        run: |
+          bash build.sh
+          unzip -t "dist/probg-stock-status-filter-${RELEASE_TAG}.ocmod.zip"
+          sha256sum "dist/probg-stock-status-filter-${RELEASE_TAG}.ocmod.zip"
+      - name: Publish official GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite it."
+            exit 1
+          fi
+          if [ -n "$(git ls-remote --tags origin "refs/tags/$RELEASE_TAG")" ]; then
+            echo "Tag already exists; refusing to overwrite it."
+            exit 1
+          fi
+          cat > release-notes.md <<'NOTES'
+          ## ProBG Stock Status Filter v1.0.0
+
+          Първа официална версия на OCMOD модула за OpenCart 3.
+
+          ### Възможности
+          - Филтър по стандартното поле Stock Status (stock_status_id) в Каталог → Продукти.
+          - Зареждане на статусите на административния език.
+          - Съвместна работа със стандартните филтри.
+          - Запазване на филтъра при сортиране, странициране и операции с продукти.
+          - Без промени на базата данни и оригиналните файлове.
+
+          ### Проверена съвместимост
+          - OpenCart 3.0.3.7 с PHP 7.4 и 8.0–8.5: всички 7 CI конфигурации са успешни.
+          - Статични OCMOD проверки и за 3.0.2.0, 3.0.3.6, 3.0.3.8, 3.0.3.9 и 3.0.4.0.
+          - Автоматичните тестове проверяват модула и засегнатите класове; не заместват тест в реален магазин.
+
+          ### Инсталиране
+          Свалете инсталационния .ocmod.zip пакет, качете го през Разширения → Инсталатор и обновете модификациите в Разширения → Модификации.
+          NOTES
+          gh release create "$RELEASE_TAG" "dist/probg-stock-status-filter-${RELEASE_TAG}.ocmod.zip" \
+            --target "$RELEASE_TARGET" \
+            --title "ProBG Stock Status Filter v1.0.0" \
+            --notes-file release-notes.md \
+            --latest
+          gh release view "$RELEASE_TAG" --json tagName,name,isDraft,isPrerelease,assets,url
+          test "$(git ls-remote --tags origin "refs/tags/$RELEASE_TAG" | cut -f1)" = "$RELEASE_TARGET"
